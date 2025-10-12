@@ -1,0 +1,124 @@
+// method untuk insert data ke Supabase
+async function insertToSupabase(data) {
+  try {
+    const { data: result, error } = await supabaseClient
+      .from("rsvp_messages") // Nama tabel di Supabase
+      .insert([
+        {
+          nama: data.nama,
+          hubungan: data.hubungan,
+          pesan: data.pesan,
+          created_at: new Date().toISOString(),
+        },
+      ])
+      .select();
+
+    if (error) {
+      console.error("Error inserting to Supabase:", error);
+      throw error;
+    }
+
+    return result;
+  } catch (error) {
+    console.error("Error:", error);
+    throw error;
+  }
+}
+
+// method untuk mengambil data dari Supabase
+async function getDataFromSupabase() {
+  try {
+    const { data, error } = await supabaseClient
+      .from("rsvp_messages")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Error fetching from Supabase:", error);
+      return [];
+    }
+
+    return data || [];
+  } catch (error) {
+    console.error("Error:", error);
+    return [];
+  }
+}
+
+// method untuk insert (fallback ke localStorage jika Supabase gagal)
+function insert() {
+  const form = $("#formMessage").serializeArray();
+  let newData = {};
+  form.forEach(function (item, index) {
+    let name = item["name"];
+    let value =
+      name === "id" || name === "" ? Number(item["value"]) : item["value"];
+    newData[name] = value;
+  });
+  return newData;
+}
+
+function showData(dataMessage) {
+  let row = "";
+
+  if (dataMessage.length == 0) {
+    return (row = `<h1 class="title" style="text-align : center">Belum Ada Pesan Masuk</h1>`);
+  }
+
+  dataMessage.forEach(function (item, index) {
+    row += `<h1 class="title">${item["nama"]}</h1>`;
+    row += `<h4>- ${item["hubungan"]}</h4>`;
+    row += `<p>${item["pesan"]}</p>`;
+  });
+  return row;
+}
+
+let dataMessage;
+$(async function () {
+  // initialize - ambil data dari Supabase
+  try {
+    dataMessage = await getDataFromSupabase();
+  } catch (error) {
+    console.error("Error loading data:", error);
+    dataMessage = [];
+  }
+
+  $(".card-message").html(showData(dataMessage));
+
+  // events
+  $("#formMessage").on("submit", async function (e) {
+    e.preventDefault();
+
+    const newData = insert();
+
+    try {
+      // Simpan ke Supabase
+      await insertToSupabase(newData);
+
+      // Reload data dari Supabase
+      dataMessage = await getDataFromSupabase();
+
+      Swal.fire({
+        position: "center",
+        icon: "success",
+        title: "Terima Kasih Atas Ucapan & Doanya ",
+        showConfirmButton: false,
+        timer: 2000,
+      });
+
+      $(".card-message").html(showData(dataMessage));
+
+      // Reset form
+      $("#formMessage")[0].reset();
+    } catch (error) {
+      console.error("Error saving message:", error);
+      Swal.fire({
+        position: "center",
+        icon: "error",
+        title: "Maaf, terjadi kesalahan. Silakan coba lagi.",
+        showConfirmButton: false,
+        timer: 2000,
+      });
+    }
+  });
+});
